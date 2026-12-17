@@ -1,0 +1,54 @@
+<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Relay Bloom · two pads, one pulse</title>
+<style>
+:root{color-scheme:dark;--lime:#d2fa69;--red:#ff8363;--ink:#14161a;--paper:#fcf3df}
+*{box-sizing:border-box}body{margin:0;background:#16171b;color:var(--paper);font:15px/1.4 "Trebuchet MS",Arial,sans-serif;user-select:none;touch-action:manipulation}
+main{width:min(900px,96vw);margin:auto}header,footer,.tools{display:flex;gap:12px;justify-content:space-between;align-items:center}header{padding:17px 0 12px;flex-wrap:wrap}h1{font-size:clamp(26px,5.6vw,64px);margin:0;line-height:1.05;letter-spacing:-.05em;text-transform:uppercase}em{color:var(--red);font-style:normal}small{font:700 12px/1.6 monospace;text-transform:uppercase;letter-spacing:.05em}b{color:var(--lime)}button{color:inherit;background:none;border:1px solid #706e6e;padding:9px 14px;font:inherit;border-radius:9px;cursor:pointer}button:hover{border-color:white}
+canvas{display:block;width:100%;height:auto;max-height:54vh;aspect-ratio:900/410;object-fit:contain;background:#202328;border:1px solid #545454;border-radius:16px}section{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}section button{min-height:10vh;font:900 clamp(18px,3vw,30px) Arial;letter-spacing:-.03em;color:var(--ink);border:0}
+#pad0{background:var(--lime)}#pad1{background:var(--red)}section button:active{filter:brightness(130%);transform:translateY(2px)}#start{background:var(--paper);border:0;color:#242327;font-weight:bold;padding:13px 26px}footer{padding:7px 0 15px;color:#cbc8bc}#hint{max-width:570px}#start:disabled{opacity:.55;cursor:default}button:focus-visible{outline:3px solid white;outline-offset:3px}
+@media(max-width:620px){.tools{width:100%;justify-content:space-between}header{gap:5px}header button{font-size:13px;padding:6px 10px}footer{align-items:stretch;flex-direction:column}canvas{max-height:none}section button{min-height:94px}#hint{font-size:14px}}
+@media(prefers-reduced-motion:reduce){button{transition:none!important}}
+</style><main>
+<header><div><small>EVENT ARCADE&nbsp; / &nbsp;01 &nbsp;·&nbsp; <b>CO-OP OR SOLO</b></small><h1>Relay <em>Bloom</em></h1></div><div class=tools><small id=record>RECORD · 0</small><button id=mute>Sound: on</button><button id=clear>Reset</button></div></header>
+<canvas width=1800 height=820 aria-label="Hit a matching pad as the moving shape enters its white ring."></canvas>
+<section><button id=pad0>● &nbsp; LEFT · F</button><button id=pad1>◆ &nbsp; RIGHT · J</button></section>
+<footer><div id=hint aria-live=polite>One pad each or play solo. Tap when a shape reaches its white ring. Perfect timing grows bigger petals. Misses break the chain.</div><button id=start>Start · Space</button></footer>
+</main><script src=course.js></script><script>
+'use strict';
+const $=id=>document.getElementById(id), c=document.querySelector('canvas'),ctx=c.getContext('2d'),lime='#d2fa69',red='#ff8363',paper='#fcf3df',colors=[lime,red],PI=Math.PI;
+ctx.scale(2,2);
+let mode='idle',tour=-1,notes=[],timer=0,points=0,streak=0,best=0,record=0,perfect=0,miss=0,errors=0,endTime=0;
+let audio,sound=true,pulses=[],stamp=['',''],flash=[-1e3,-1e3],lastKey=[-1e3,-1e3];
+const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function beep(hz,d=.09){if(!sound||!audio)return;const n=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;n.type='sine';n.frequency.value=hz;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.09,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+d);n.connect(g);g.connect(audio.destination);n.start();n.stop(t+d)}
+function ready(){mode='idle';$('start').disabled=false;$('start').textContent='Start · Space';$('hint').textContent='One pad each or play solo. Tap when a shape reaches its white ring. Perfect timing grows bigger petals. Misses break the chain.';points=streak=best=perfect=miss=errors=0;notes=[];stamp=['',''];pulses=[]}
+function start(){if(mode==='run')return;ready();try{audio=audio||new AudioContext();audio.resume()}catch{}beep(440);tour=(tour+1)%rounds.length;notes=rounds[tour].map(([time,lane])=>({time,lane,grade:0}));mode='run';timer=performance.now();flash=lastKey=[-1e3,-1e3];flash=flash.slice();$('start').disabled=true;$('start').textContent='In play';$('hint').textContent='● F = left    /    ◆ J = right. ±85 ms earns a perfect hit, ±210 ms counts. Wrong pad −25. Reset with Esc.'}
+function hit(lane){if(mode!=='run')return;const now=performance.now()-timer;if(now-lastKey[lane]<115)return;lastKey[lane]=now;const choice=notes.find(n=>!n.grade&&n.lane===lane&&Math.abs(now-n.time)<=210);flash[lane]=now;
+if(!choice){stamp[lane]='EARLY / LATE';streak=0;errors++;points=Math.max(0,points-25);beep(126);return}
+const delta=now-choice.time;choice.grade=Math.abs(delta)<=85?2:1;if(choice.grade===2)perfect++;streak++;best=Math.max(streak,best);points+=choice.grade*50+Math.min(10,streak)*2;stamp[lane]=(choice.grade===2?'PERFECT ':delta<0?'EARLY ':'LATE ')+Math.round(Math.abs(delta))+' ms';
+pulses.push([now,lane]);beep([330,392,440,524,660][streak%5]*(lane?1.5:1));}
+function finish(){mode='end';endTime=performance.now();record=Math.max(points,record);$('record').textContent='RECORD · '+record;$('start').disabled=false;$('start').textContent='Next · Space';$('hint').textContent=perfect+' perfect · '+(20-miss-perfect)+' good · '+miss+' missed · '+errors+' stray taps · best chain '+best+'. Hand off the pads!';beep(784,.3)}
+function text(s,x,y,px,color=paper,align='center'){ctx.fillStyle=color;ctx.textAlign=align;ctx.font='bold '+px+'px Arial,sans-serif';ctx.fillText(s,x,y)}
+function ring(x,y,r,color,width=2,fill=false){ctx.beginPath();ctx.arc(x,y,r,0,PI*2);if(fill){ctx.fillStyle=color;ctx.fill()}else{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}}
+function piece(j,x,y){if(j){ctx.save();ctx.translate(x,y);ctx.rotate(PI/4);ctx.fillStyle=red;ctx.fillRect(-16,-16,32,32);ctx.restore()}else ring(x,y,20,lime,1,true)}
+function draw(){
+const now=performance.now(),t=now-timer;ctx.fillStyle='#202328';ctx.fillRect(0,0,900,410);
+if(mode==='run'){for(let n of notes)if(!n.grade&&t>n.time+210){n.grade=-1;streak=0;miss++;stamp[n.lane]='MISS';flash[n.lane]=t}
+if(t>=20000)finish()}
+if(mode==='end'&&now-endTime>14000)ready();
+for(let i=0;i<20;i++){const n=notes[i],won=n&&n.grade>0;ctx.save();ctx.translate(450,210);ctx.rotate(i*PI/10+(reduced?0:Math.sin(now/4600)*.08));ctx.beginPath();ctx.ellipse(0,-110,13,won?18+n.grade*13:mode==='idle'?24:14,0,0,PI*2);ctx.fillStyle=won?colors[n.lane]:mode==='idle'?['#617538','#9f523f'][i%2]:n&&n.grade===-1?'#553d42':'#393e41';ctx.fill();ctx.restore()}
+ring(450,210,78,'#17191e',1,true);text(mode==='idle'?'20 SEC':String(points),450,213,mode==='idle'?30:39);text(mode==='run'?'CHAIN ×'+streak:mode==='end'?'FINAL SCORE':'20 NOTES',450,242,15,lime);
+text(mode==='run'?'COURSE 0'+(tour+1)+'   /   '+Math.max(0,(20-t/1000)).toFixed(1)+' s':mode==='end'?'PASS THE PADS':'HIT THE RINGS',450,33,17);
+for(let j=0;j<2;j++){let x=j?729:171;
+ctx.fillStyle='#181b1e';ctx.fillRect(x-61,21,122,328);ctx.strokeStyle='#3e4545';ctx.lineWidth=1;ctx.strokeRect(x-61,21,122,328);
+for(let y=35;y<290;y+=38){ctx.fillStyle='#434543';ctx.fillRect(x-53,y,8,2);ctx.fillRect(x+45,y,8,2)}
+ring(x,296,37,mode==='run'&&t-flash[j]<200?colors[j]:paper,4);
+if(mode==='run'){for(let n of notes){const remain=n.time-t;if(n.grade||n.lane!==j||remain>1150)continue;const y=296-remain*.22;piece(j,x,y)}}
+else{piece(j,x,reduced?296:55+241*((now/1300+j*.45)%1))}
+text(mode==='run'&&t-flash[j]<560?stamp[j]:j?'◆   J':'●   F',x,387,19,colors[j]);}
+if(!reduced&&mode==='run')for(let [tp,l] of pulses){let d=(t-tp)/320;if(d>=0&&d<=1){ctx.globalAlpha=1-d;ring(l?729:171,296,40+42*d,colors[l],3);ctx.globalAlpha=1}}
+text(mode==='run'?20-notes.filter(n=>n.grade!==0).length+' REMAIN':mode==='end'?perfect+' / 20 PERFECT':'F  +  J',450,387,16);
+requestAnimationFrame(draw)}
+$('start').onclick=start;$('mute').onclick=()=>{sound=!sound;$('mute').textContent='Sound: '+(sound?'on':'off')};$('clear').onclick=ready;[0,1].forEach(i=>{$('pad'+i).onpointerdown=e=>{e.preventDefault();hit(i)};$('pad'+i).onclick=e=>{if(!e.detail)hit(i)}});
+addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='Space'){e.preventDefault();start()}else if(e.code==='KeyF')hit(0);else if(e.code==='KeyJ')hit(1);else if(e.code==='Escape')ready()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='run')ready()});draw()
+</script></html>

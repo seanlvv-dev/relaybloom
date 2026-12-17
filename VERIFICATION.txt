@@ -1,0 +1,5 @@
+17 December 2026 (Asia/Shanghai)
+PASS 32 seeded Python chart checks, 6 PyCharm runner checks (see BUILD_RECEIPT.txt).
+PASS Automated desktop Chromium at 1120×718, first full course with timed keyboard inputs: 14 perfect, 5 good, 1 deliberate miss, 1,852 points, best streak 11.
+PASS Transition to second course, keyboard reset, simulated touch controls, stray press, mute and reset at 390×844. No score injection. Screenshot from same run.
+Not tested on venue hardware. Demo is muted. No real signup or public upload.
